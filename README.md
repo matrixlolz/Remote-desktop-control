@@ -1,209 +1,185 @@
 <div align="center">
 
-# 🖥️ Remote Desktop Control
+# Remote Desktop Control
 
-### Spin up a fully configured Windows VM inside GitHub Actions — remotely accessible in minutes.
+**Boot a Windows desktop inside a GitHub Actions runner and connect to it from
+anywhere with AnyDesk or LiteManager.**
 
 [![GitHub Actions](https://img.shields.io/badge/Powered%20by-GitHub%20Actions-2088FF?style=for-the-badge&logo=github-actions&logoColor=white)](https://github.com/features/actions)
 [![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/matrixlolz/Remote-desktop-control)
 [![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
-<br/>
-
-> **Free Windows VM. Remote access. Zero local setup.**  
-> Uses GitHub's own infrastructure to run a full Windows environment you can connect to via LiteManager or AnyDesk — for free.
-
 </div>
 
 ---
 
-## 🚀 What Is This?
-
-This repo automates the entire process of spinning up a **Windows virtual machine inside a GitHub Actions runner** and making it remotely accessible via **LiteManager Pro** and **AnyDesk**.
-
-No paid VPS. No local VM software. Just push the workflow, wait a few minutes, and you're connected to a live Windows desktop.
-
-```
-GitHub Actions Runner (Windows)
-        │
-        ├── Downloads & installs LiteManager Pro (unattended)
-        ├── Auto-configures GUI via PyAutoGUI
-        ├── Retrieves your LiteManager ID automatically
-        ├── Sets a static password
-        ├── Starts a keep-alive loop to prevent timeout
-        └── Outputs credentials → you connect remotely
-```
+> ### ⚠️ Read before using
+>
+> This runs a general-purpose Windows desktop on GitHub Actions runners, which
+> GitHub provides for CI/CD. That is a violation of the GitHub Terms of Service
+> and can get an account suspended, plus it consumes your included Actions
+> minutes. The runner also gets a **known, static password** and is exposed to the
+> internet through a third-party remote-access tool.
+>
+> It is published as a learning/automation exercise. Do not run it on an account
+> you depend on.
 
 ---
 
-## ✨ Features
+## What this is
 
-| Feature | Description |
+A set of batch scripts and two Python helpers that, together with a GitHub
+Actions workflow, do the following on a fresh `windows-latest` runner:
+
+1. Install the prerequisites and a pile of desktop extras.
+2. Install **LiteManager Pro** and drive its GUI installer with PyAutoGUI.
+3. Read the LiteManager ID off the clipboard and append it to `show.bat`.
+4. In `show.bat`, install and start **AnyDesk**, read its ID, set a full-access
+   password, and print the ID to the job log.
+5. Keep the job alive with `loop.py`.
+
+AnyDesk is the path that `show.bat` actually reports, so that is what you connect
+with. The LiteManager setup runs first and is left installed as a fallback.
+
+---
+
+## Requirements
+
+| | |
 |---|---|
-| 🤖 **Fully Automated Setup** | PyAutoGUI clicks through the entire GUI installer — no human interaction needed |
-| 🔑 **Auto ID Retrieval** | LiteManager ID is grabbed from clipboard and saved to `show.bat` automatically |
-| 🔁 **Keep-Alive Monitor** | `loop.py` prevents GitHub Actions from timing out by monitoring and managing processes |
-| 📊 **CPU Logger** | Logs high-CPU processes to a named log file for debugging |
-| 💻 **Pre-configured Tools** | `Downloads.bat` handles all tool downloads in one shot |
-| 🛡️ **Static Password** | LiteManager password is set and echoed to output for quick reference |
-| 📋 **Credential Dump** | `show.bat` auto-appends your LiteManager ID + password after setup |
+| Account | GitHub account with Actions enabled |
+| Local client | [AnyDesk](https://anydesk.com/) (or LiteManager Pro if you use the fallback) |
+| Everything else | installed on the runner by the scripts |
+
+`choco` (Chocolatey) is pre-installed on GitHub's Windows runners, which is why
+`show.bat` can call `choco install anydesk` directly.
 
 ---
 
-## 📁 File Structure
+## Usage
+
+### 1. Move the workflow into place
+
+The workflow ships at `yml/Remote-desktop-control.yml`. GitHub only executes
+workflows from `.github/workflows/`, so in your fork:
+
+```bash
+mkdir -p .github/workflows
+git mv yml/Remote-desktop-control.yml .github/workflows/Remote-desktop-control.yml
+git commit -m "enable workflow"
+git push
+```
+
+### 2. Trigger it
+
+GitHub → **Actions** → **Windows - Matrix** → **Run workflow**.
+
+The job runs three steps:
+
+| Step | Runs | What happens |
+|---|---|---|
+| Downloading & Installing Essentials | `Downloads.bat` | installs LiteManager + extras, then runs `setup.py` |
+| Connect to LiteManager | `show.bat` | installs AnyDesk, prints its ID and password |
+| Time Counter | `loop.bat` | fetches and runs `loop.py` (blocking) |
+
+### 3. Connect
+
+Read the **Connect to LiteManager** step's log. It ends with:
+
+```text
+Windows Cloud PC ID is: <anydesk-id>
+Windows Cloud Password: iblamematrix
+You can login now!
+```
+
+Open AnyDesk, enter that ID, and use `iblamematrix` as the password.
+
+### Credentials used
+
+| What | Value | Where it is set |
+|---|---|---|
+| Windows user | `runneradmin` | GitHub runner default |
+| Windows password | `iblamematrix` | `net user runneradmin iblamematrix` in `Downloads.bat` |
+| AnyDesk full-access password | `iblamematrix` | `echo iblamematrix \| anydesk.exe --set-password _full_access` in `show.bat` |
+| LiteManager password (typed into the installer) | `IblameM4trix` | `password = "IblameM4trix"` in `setup.py` |
+| LiteManager password (echoed to `show.bat`) | `iblamematrix` | `password_echo` in `setup.py` |
+
+---
+
+## Project structure
 
 ```
 Remote-desktop-control/
-│
-├── 📂 yml/                  # GitHub Actions workflow files
-│
-├── 🐍 setup.py              # Core automation — installs & configures LiteManager via PyAutoGUI
-├── 🐍 loop.py               # Keep-alive monitor — watches CPU, kills stuck processes, logs usage
-│
-├── 🦇 Downloads.bat         # Downloads all required tools/installers
-├── 🦇 loop.bat              # Batch keep-alive script
-├── 🦇 show.bat              # Output file — stores your LiteManager ID + password
-│
-├── 📄 .gitignore
-├── 📄 LICENSE               # MIT
-└── 📄 README.md
+├── yml/
+│   └── Remote-desktop-control.yml   # workflow (inactive until moved to .github/workflows/)
+├── Downloads.bat                    # installs LiteManager, vcredist, Telegram, WinRAR, VM-QuickConfig
+├── setup.py                         # PyAutoGUI: clicks through the LiteManager installer, saves the ID
+├── show.bat                         # installs AnyDesk, prints its ID + password
+├── loop.bat                         # installs psutil, fetches and runs loop.py
+├── loop.py                          # keep-alive loop + CPU logger
+├── .gitignore
+├── LICENSE                          # MIT
+└── README.md
 ```
+
+### `setup.py`
+
+A fixed list of screen coordinates clicked in order, with three special cases:
+
+- the two "type password" clicks also `typewrite()` the LiteManager password,
+- the "select all" click is a right-click,
+- every click at `(610, 531)` additionally starts `ROMServer.exe /start`.
+
+Afterwards it reads `pyperclip.paste()` and appends `LiteManager ID: ...` to
+`show.bat`.
+
+### `loop.py`
+
+Every 10 seconds it kills any process named in `included_processes`
+(`['CTFarm.exe']`) and appends the names of processes above 50 % CPU to
+`<hostname>.txt`. It does not extend GitHub's job timeout — it just keeps the
+step busy and logs noisy processes.
 
 ---
 
-## ⚙️ How It Works
+## Notes & limitations
 
-### Step 1 — Trigger the Workflow
-Push to `main` or manually trigger the GitHub Actions workflow from the **Actions** tab.
-
-### Step 2 — Windows Runner Boots
-GitHub spins up a fresh Windows runner. The workflow installs Python dependencies and kicks off the scripts.
-
-### Step 3 — LiteManager Auto-Install (`setup.py`)
-PyAutoGUI drives the LiteManager Pro installer silently:
-- Clicks through all install dialogs
-- Sets the remote access password
-- Starts the ROMServer process
-- Opens LiteManager and retrieves your unique **Node ID**
-
-### Step 4 — Credentials Saved
-Your **LiteManager ID** and **password** are written to `show.bat`, then echoed in the Actions log so you can read them immediately.
-
-### Step 5 — Keep-Alive Loop (`loop.py`)
-A background monitor runs continuously:
-- Watches for the `CTFarm.exe` process and terminates it if found
-- Logs any process exceeding **50% CPU** to a host-named `.txt` file
-- Sleeps 10s between checks — keeping the runner alive without burning CPU
-
-### Step 6 — Connect
-Open **LiteManager** on your local machine, enter the Node ID + password, and you're in.
+- **Fixed pixel coordinates.** `setup.py` and `show.bat` both click absolute
+  positions (`249,203`, `397,437`, `143,487`, …). They only work at the runner's
+  default resolution with the installer UI in its original layout. If the vendor
+  changes a dialog, the automation silently clicks the wrong thing.
+- **AnyDesk path may not match the installed package.** `show.bat` installs the
+  `anydesk` Chocolatey package but reads the ID from
+  `C:\ProgramData\chocolatey\lib\anydesk.portable\tools\AnyDesk.exe`, which is
+  the `anydesk.portable` package. If the ID loops on `START_ANYDESK`, that path
+  is the reason.
+- **LiteManager password mismatch.** `setup.py` types `IblameM4trix` into the
+  installer but reports `iblamematrix` to `show.bat`. Try both.
+- **`timeout-minutes: 9999`** is above GitHub's 6-hour job cap, so the real limit
+  is 6 hours regardless.
+- **Everything is ephemeral.** When the job ends, the machine and anything on it
+  are gone.
+- **Static credentials.** Every value in the table above is in the repository.
+  The only thing protecting the desktop is the AnyDesk ID, which is random.
+- **Documentation-only changes.** Code, config and workflow files are unchanged;
+  this README was rewritten to match what the scripts actually do.
 
 ---
 
-## 🛠️ Setup & Usage
+## Contributing
 
-### Prerequisites
-- A GitHub account (free tier works)
-- LiteManager Pro installed locally (for connecting)
-- That's it
+PRs welcome — particularly replacing the coordinate-based automation with
+UI Automation / element lookup, which would make this survive installer updates.
 
-### Quick Start
+## License
 
-1. **Fork or clone this repo**
-   ```bash
-   git clone https://github.com/matrixlolz/Remote-desktop-control.git
-   cd Remote-desktop-control
-   ```
-
-2. **Trigger the workflow**
-   - Go to your repo on GitHub
-   - Click **Actions** → select the workflow → **Run workflow**
-
-3. **Watch the logs**
-   - Open the running job
-   - Wait for setup to complete (~3-5 min)
-   - Find your credentials in the job output under `show.bat` echo
-
-4. **Connect via LiteManager**
-   - Open LiteManager Pro on your machine
-   - Enter the **Node ID** from the logs
-   - Password: `iblamematrix` (default, set in `setup.py`)
-   - You're in 🎉
-
----
-
-## 🔧 Configuration
-
-### Change the Keep-Alive Timeout
-In `loop.py`, adjust the sleep interval:
-```python
-time.sleep(10)  # seconds between checks
-```
-
-### Change CPU Threshold for Logging
-```python
-threshold_percentage = 50  # percent
-```
-
-### Add/Remove Monitored Processes
-```python
-included_processes = ['CTFarm.exe']  # add more process names here
-```
-
----
-
-## 📦 Dependencies
-
-The scripts use the following Python packages:
-
-```
-pyautogui
-pyperclip
-psutil
-subprocess (stdlib)
-socket (stdlib)
-time (stdlib)
-```
-
-Install manually if running locally:
-```bash
-pip install pyautogui pyperclip psutil
-```
-
----
-
-## ⚠️ Limitations & Notes
-
-- **GitHub Actions timeout** — Free tier runners have a 6-hour job limit. The keep-alive loop helps but won't exceed GitHub's hard cap.
-- **Resolution** — The runner desktop runs at a default resolution. You can change it via workflow steps if needed.
-- **Single session** — One connection at a time via LiteManager free tier.
-- **Ephemeral** — The VM is destroyed when the workflow ends. Save anything important before it times out.
-- **For educational/personal use** — Don't abuse GitHub's free compute. Be a human about it.
-
----
-
-## 🤝 Contributing
-
-PRs welcome. If you've got improvements — better keep-alive logic, AnyDesk auto-config, multi-session support — open a pull request.
-
-1. Fork the repo
-2. Create your branch (`git checkout -b feature/cool-thing`)
-3. Commit your changes (`git commit -m 'add cool thing'`)
-4. Push and open a PR
-
----
-
-## 📜 License
-
-MIT — do whatever you want, just don't blame me.
+MIT — see [LICENSE](LICENSE).
 
 ---
 
 <div align="center">
 
 **Built by [matrixlolz](https://github.com/matrixlolz)**
-
-*Free Windows VMs living rent-free on GitHub's servers.*
 
 </div>
