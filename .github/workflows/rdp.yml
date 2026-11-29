@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 360
     env:
       RDP_PASS: "Rd-Whop!2026"
+      TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
+      TS_HOSTNAME: "whop-rdp"
     steps:
       - uses: actions/checkout@v4
       - name: Start RDP
