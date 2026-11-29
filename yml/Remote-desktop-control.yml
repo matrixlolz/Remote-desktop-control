@@ -1,22 +1,26 @@
-name: Windows - Matrix
+name: RDP (legacy copy)
+
+# NOTE: GitHub only runs workflows from .github/workflows/.
+# The active workflow is .github/workflows/rdp.yml. This copy is kept for reference.
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: rdp-legacy
+  cancel-in-progress: false
+
 jobs:
-  build:
-    name: Start Building...
+  rdp:
     runs-on: windows-latest
-    timeout-minutes: 9999
-    
+    timeout-minutes: 360
+    env:
+      RDP_PASS: "Rd-Whop!2026"
     steps:
-      - name: Downloading & Installing Essentials
-        run: |
-          Invoke-WebRequest -Uri "https://github.com/matrixlolz/Remote-desktop-control/raw/main/Downloads.bat" -OutFile "Downloads.bat"
-          cmd /c Downloads.bat
-
-      - name: Connect to LiteManager
-        run: cmd /c show.bat
-
-      - name: Time Counter
-        run: cmd /c loop.bat
+      - uses: actions/checkout@v4
+      - name: Start RDP
+        shell: pwsh
+        run: ./rdp.ps1

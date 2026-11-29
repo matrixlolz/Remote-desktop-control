@@ -1,185 +1,72 @@
-<div align="center">
+# Remote Desktop Control (RDP)
 
-# Remote Desktop Control
+Spin up a Windows runner and connect with **Windows Remote Desktop Connection (`mstsc`)**.
 
-**Boot a Windows desktop inside a GitHub Actions runner and connect to it from
-anywhere with AnyDesk or LiteManager.**
+> AnyDesk is **no longer used**. This repo is RDP-only now.
 
-[![GitHub Actions](https://img.shields.io/badge/Powered%20by-GitHub%20Actions-2088FF?style=for-the-badge&logo=github-actions&logoColor=white)](https://github.com/features/actions)
-[![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/matrixlolz/Remote-desktop-control)
-[![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
-[![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
+## How it works
 
-</div>
+1. Enables Remote Desktop on the runner (Terminal Server, firewall rule, NLA off).
+2. Creates a dedicated local user `rdpuser` with a password.
+3. Tunnels TCP `3389` out through `bore.pub` (`rdp.ps1` tries a short list of ports and picks a free one).
+4. Keeps the runner alive until the 6‑hour cap.
+5. Prints the connection details into the workflow **step summary**.
 
----
+## Quick start
 
-> ### ⚠️ Read before using
->
-> This runs a general-purpose Windows desktop on GitHub Actions runners, which
-> GitHub provides for CI/CD. That is a violation of the GitHub Terms of Service
-> and can get an account suspended, plus it consumes your included Actions
-> minutes. The runner also gets a **known, static password** and is exposed to the
-> internet through a third-party remote-access tool.
->
-> It is published as a learning/automation exercise. Do not run it on an account
-> you depend on.
+1. **Actions** → **RDP** → **Run workflow**.
+2. Open the run → **Summary** → read `host=…`, `user=…`, `pass=…`.
+3. On Windows: `Win+R` → `mstsc` → **Computer:** `bore.pub:PORT` (or the printed `IP:PORT`) → enter `rdpuser` + password.
 
----
+## Credentials
 
-## What this is
-
-A set of batch scripts and two Python helpers that, together with a GitHub
-Actions workflow, do the following on a fresh `windows-latest` runner:
-
-1. Install the prerequisites and a pile of desktop extras.
-2. Install **LiteManager Pro** and drive its GUI installer with PyAutoGUI.
-3. Read the LiteManager ID off the clipboard and append it to `show.bat`.
-4. In `show.bat`, install and start **AnyDesk**, read its ID, set a full-access
-   password, and print the ID to the job log.
-5. Keep the job alive with `loop.py`.
-
-AnyDesk is the path that `show.bat` actually reports, so that is what you connect
-with. The LiteManager setup runs first and is left installed as a fallback.
-
----
-
-## Requirements
-
-| | |
+| field | value |
 |---|---|
-| Account | GitHub account with Actions enabled |
-| Local client | [AnyDesk](https://anydesk.com/) (or LiteManager Pro if you use the fallback) |
-| Everything else | installed on the runner by the scripts |
+| user | `rdpuser` |
+| password | `Rd-Whop!2026` (override with `RDP_PASS` env / repo secret) |
+| host | `bore.pub:PORT` or `IP:PORT` from the run summary |
 
-`choco` (Chocolatey) is pre-installed on GitHub's Windows runners, which is why
-`show.bat` can call `choco install anydesk` directly.
+## DNS caveat (important)
 
----
+Some ISPs/DNS resolvers hijack `bore.pub` to a dead IP. If `bore.pub:PORT` times out:
 
-## Usage
+- use the **`IP:PORT` printed in the run summary** (that's the real `bore.pub` address), or
+- resolve `bore.pub` via `1.1.1.1` / `8.8.8.8`, or
+- add `159.223.110.159 bore.pub` to `C:\Windows\System32\drivers\etc\hosts`.
 
-### 1. Move the workflow into place
+`mstsc` accepts `IP:PORT` directly, so the IP always works.
 
-The workflow ships at `yml/Remote-desktop-control.yml`. GitHub only executes
-workflows from `.github/workflows/`, so in your fork:
+## Security
 
-```bash
-mkdir -p .github/workflows
-git mv yml/Remote-desktop-control.yml .github/workflows/Remote-desktop-control.yml
-git commit -m "enable workflow"
-git push
-```
+- RDP is exposed on a **public** `bore.pub` port. Use a strong password and short-lived runs.
+- For a private setup, put **Tailscale** in front of RDP (private `100.x` IP, no public port).
+- The runner is disposable; don't put anything sensitive on it.
 
-### 2. Trigger it
+## Limitations
 
-GitHub → **Actions** → **Windows - Matrix** → **Run workflow**.
+- **Ephemeral:** dies at the 6‑hour cap.
+- **Sessions:** use `rdpuser`. Logging in as `runneradmin` can displace the runner's own session and kill the job.
+- **CPU only:** no GPU on GitHub-hosted runners.
+- **One tunnel port per run:** if all ports in the list are busy, the job fails; re-run.
 
-The job runs three steps:
+## Files
 
-| Step | Runs | What happens |
-|---|---|---|
-| Downloading & Installing Essentials | `Downloads.bat` | installs LiteManager + extras, then runs `setup.py` |
-| Connect to LiteManager | `show.bat` | installs AnyDesk, prints its ID and password |
-| Time Counter | `loop.bat` | fetches and runs `loop.py` (blocking) |
+| file | purpose |
+|---|---|
+| `rdp.ps1` | enable RDP + create `rdpuser` + bore tunnel + keep-alive |
+| `show.bat` | thin wrapper that runs `rdp.ps1` |
+| `.github/workflows/rdp.yml` | **active** workflow |
+| `yml/Remote-desktop-control.yml` | legacy copy (not executed) |
+| `setup.py`, `Downloads.bat`, `loop.py`, `loop.bat` | legacy LiteManager / keep-alive, unused by the RDP workflow |
 
-### 3. Connect
+## Rollback
 
-Read the **Connect to LiteManager** step's log. It ends with:
-
-```text
-Windows Cloud PC ID is: <anydesk-id>
-Windows Cloud Password: iblamematrix
-You can login now!
-```
-
-Open AnyDesk, enter that ID, and use `iblamematrix` as the password.
-
-### Credentials used
-
-| What | Value | Where it is set |
-|---|---|---|
-| Windows user | `runneradmin` | GitHub runner default |
-| Windows password | `iblamematrix` | `net user runneradmin iblamematrix` in `Downloads.bat` |
-| AnyDesk full-access password | `iblamematrix` | `echo iblamematrix \| anydesk.exe --set-password _full_access` in `show.bat` |
-| LiteManager password (typed into the installer) | `IblameM4trix` | `password = "IblameM4trix"` in `setup.py` |
-| LiteManager password (echoed to `show.bat`) | `iblamematrix` | `password_echo` in `setup.py` |
-
----
-
-## Project structure
+The previous AnyDesk version is preserved at tag **`backup-pre-rdp`**:
 
 ```
-Remote-desktop-control/
-├── yml/
-│   └── Remote-desktop-control.yml   # workflow (inactive until moved to .github/workflows/)
-├── Downloads.bat                    # installs LiteManager, vcredist, Telegram, WinRAR, VM-QuickConfig
-├── setup.py                         # PyAutoGUI: clicks through the LiteManager installer, saves the ID
-├── show.bat                         # installs AnyDesk, prints its ID + password
-├── loop.bat                         # installs psutil, fetches and runs loop.py
-├── loop.py                          # keep-alive loop + CPU logger
-├── .gitignore
-├── LICENSE                          # MIT
-└── README.md
+git checkout backup-pre-rdp
 ```
-
-### `setup.py`
-
-A fixed list of screen coordinates clicked in order, with three special cases:
-
-- the two "type password" clicks also `typewrite()` the LiteManager password,
-- the "select all" click is a right-click,
-- every click at `(610, 531)` additionally starts `ROMServer.exe /start`.
-
-Afterwards it reads `pyperclip.paste()` and appends `LiteManager ID: ...` to
-`show.bat`.
-
-### `loop.py`
-
-Every 10 seconds it kills any process named in `included_processes`
-(`['CTFarm.exe']`) and appends the names of processes above 50 % CPU to
-`<hostname>.txt`. It does not extend GitHub's job timeout — it just keeps the
-step busy and logs noisy processes.
-
----
-
-## Notes & limitations
-
-- **Fixed pixel coordinates.** `setup.py` and `show.bat` both click absolute
-  positions (`249,203`, `397,437`, `143,487`, …). They only work at the runner's
-  default resolution with the installer UI in its original layout. If the vendor
-  changes a dialog, the automation silently clicks the wrong thing.
-- **AnyDesk path may not match the installed package.** `show.bat` installs the
-  `anydesk` Chocolatey package but reads the ID from
-  `C:\ProgramData\chocolatey\lib\anydesk.portable\tools\AnyDesk.exe`, which is
-  the `anydesk.portable` package. If the ID loops on `START_ANYDESK`, that path
-  is the reason.
-- **LiteManager password mismatch.** `setup.py` types `IblameM4trix` into the
-  installer but reports `iblamematrix` to `show.bat`. Try both.
-- **`timeout-minutes: 9999`** is above GitHub's 6-hour job cap, so the real limit
-  is 6 hours regardless.
-- **Everything is ephemeral.** When the job ends, the machine and anything on it
-  are gone.
-- **Static credentials.** Every value in the table above is in the repository.
-  The only thing protecting the desktop is the AnyDesk ID, which is random.
-- **Documentation-only changes.** Code, config and workflow files are unchanged;
-  this README was rewritten to match what the scripts actually do.
-
----
-
-## Contributing
-
-PRs welcome — particularly replacing the coordinate-based automation with
-UI Automation / element lookup, which would make this survive installer updates.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
-
----
-
-<div align="center">
-
-**Built by [matrixlolz](https://github.com/matrixlolz)**
-
-</div>
+MIT — see `LICENSE`.
